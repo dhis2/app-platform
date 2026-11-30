@@ -1,3 +1,10 @@
+## [12.11.10](https://github.com/dhis2/app-platform/compare/v12.11.9...v12.11.10) (2026-11-30)
+
+
+### Bug Fixes
+
+* **publish:** apply the upload timeout in seconds ([#970](https://github.com/dhis2/app-platform/issues/970)) ([1464c9a](https://github.com/dhis2/app-platform/commit/1464c9aac28d84025dba7280ae60aa6689c2d7ff))
+
 ## [12.11.9](https://github.com/dhis2/app-platform/compare/v12.11.8...v12.11.9) (2026-11-11)
 
 
