@@ -4,6 +4,7 @@ const { runCLI } = require('@jest/core')
 const fs = require('fs-extra')
 const { loadEnvFiles } = require('../lib/env')
 const exitOnCatch = require('../lib/exitOnCatch')
+const { makeJestConfig } = require('../lib/jest/makeJestConfig')
 const makePaths = require('../lib/paths')
 
 const getAppJestConfig = ({ jestConfigPath, paths }) => {
@@ -43,12 +44,12 @@ const handler = async ({
             })
             const pkgJestConfig = require(paths.package).jest
 
-            const jestConfig = {
-                roots: ['./src'],
-                ...defaultJestConfig,
-                ...appJestConfig,
-                ...pkgJestConfig,
-            }
+            const jestConfig = makeJestConfig({
+                paths,
+                defaultJestConfig,
+                appJestConfig,
+                pkgJestConfig,
+            })
 
             reporter.debug('Resolved jest config', jestConfig)
 
