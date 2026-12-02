@@ -40,3 +40,12 @@ The test command combines, in order:
 4. The `jest` field of the app's `package.json`
 
 Later sources override earlier ones key by key, except `moduleNameMapper` and `transform`, whose entries are merged. An app can add its own mappings without losing the platform's mocks, and can override a generated alias by mapping the same pattern.
+
+Jest uses the first `moduleNameMapper` or `transform` pattern that matches a path, so merged entries are checked in this order:
+
+1. The `jest` field of the app's `package.json`
+2. The app's `jest.config.js`
+3. The platform's defaults
+4. The generated module mappings
+
+This means an app's own transform (for example `ts-jest` for `.tsx?` files) or mapping (for example `\.module\.css$`) is used in place of a broader platform pattern. The platform's CSS and file mocks still apply to aliased imports such as `@/App.module.css`.

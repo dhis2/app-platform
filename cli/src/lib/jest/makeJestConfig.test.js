@@ -70,6 +70,31 @@ describe('mergeJestConfigs', () => {
             transform: { js: 'babel' },
         })
     })
+
+    it('puts later entries first so they match before earlier ones', () => {
+        const merged = mergeJestConfigs(
+            {
+                moduleNameMapper: { '\\.(css|less)$': 'css-mock', a: 'a' },
+                transform: { '^.+\\.[t|j]sx?$': 'babel' },
+            },
+            {
+                moduleNameMapper: {
+                    '\\.module\\.css$': 'identity-obj-proxy',
+                    a: 'a2',
+                },
+                transform: { '^.+\\.tsx?$': 'ts-jest' },
+            }
+        )
+        expect(Object.entries(merged.moduleNameMapper)).toEqual([
+            ['\\.module\\.css$', 'identity-obj-proxy'],
+            ['a', 'a2'],
+            ['\\.(css|less)$', 'css-mock'],
+        ])
+        expect(Object.keys(merged.transform)).toEqual([
+            '^.+\\.tsx?$',
+            '^.+\\.[t|j]sx?$',
+        ])
+    })
 })
 
 describe('makeJestConfig', () => {
@@ -91,6 +116,36 @@ describe('makeJestConfig', () => {
             '^@/(.*)$': `${dir.split(path.sep).join('/')}/src/$1`,
             '^foo$': 'bar',
         })
+    })
+
+    it('orders mappers: package.json, app config, platform defaults, generated', () => {
+        const dir = makeTmpDir()
+        fs.writeFileSync(
+            path.join(dir, 'tsconfig.json'),
+            '{ "compilerOptions": { "paths": { "@/*": ["src/*"] } } }'
+        )
+        const config = makeJestConfig({
+            paths: { base: dir, tsConfig: path.join(dir, 'tsconfig.json') },
+            defaultJestConfig: {
+                moduleNameMapper: { '\\.css$': 'css-mock' },
+                transform: { '^.+\\.[t|j]sx?$': 'babel' },
+            },
+            appJestConfig: {
+                moduleNameMapper: { '^@/mocks/(.*)$': 'test/mocks/$1' },
+                transform: { '^.+\\.tsx?$': 'ts-jest' },
+            },
+            pkgJestConfig: { moduleNameMapper: { '^pkg$': 'pkg-mock' } },
+        })
+        expect(Object.keys(config.moduleNameMapper)).toEqual([
+            '^pkg$',
+            '^@/mocks/(.*)$',
+            '\\.css$',
+            '^@/(.*)$',
+        ])
+        expect(Object.keys(config.transform)).toEqual([
+            '^.+\\.tsx?$',
+            '^.+\\.[t|j]sx?$',
+        ])
     })
 
     it('lets the app override a generated alias', () => {

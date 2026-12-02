@@ -110,16 +110,29 @@ const getExportsSubpathModuleNameMapper = (baseDir) =>
 const mergedKeys = ['moduleNameMapper', 'transform']
 
 /**
+ * Returns `overrides` followed by the entries of `base` that it doesn't
+ * redefine. Jest uses the first `moduleNameMapper` / `transform` pattern that
+ * matches, so the entries placed first take priority.
+ */
+const prependEntries = (base = {}, overrides = {}) => ({
+    ...overrides,
+    ...Object.fromEntries(
+        Object.entries(base).filter(([key]) => !(key in overrides))
+    ),
+})
+
+/**
  * Merges Jest config objects left to right. Top-level keys are overridden as
  * before, except `moduleNameMapper` and `transform`, whose entries are merged
- * so an app can add mappings without dropping the platform defaults.
+ * so an app can add mappings without dropping the platform defaults. Entries
+ * from later configs are placed before earlier ones so they match first.
  */
 const mergeJestConfigs = (...configs) =>
     configs.reduce((merged, config = {}) => {
         const result = { ...merged, ...config }
         mergedKeys.forEach((key) => {
             if (merged[key] || config[key]) {
-                result[key] = { ...merged[key], ...config[key] }
+                result[key] = prependEntries(merged[key], config[key])
             }
         })
         return result
@@ -133,13 +146,16 @@ const makeJestConfig = ({
 }) =>
     mergeJestConfigs(
         { roots: ['./src'] },
-        defaultJestConfig,
+        // Generated mappings go before the platform defaults in this list so
+        // they end up last in priority: the platform's CSS and file mocks must
+        // still match aliased imports like `@/App.module.css`
         {
             moduleNameMapper: {
                 ...getExportsSubpathModuleNameMapper(paths.base),
                 ...getTsconfigPathsModuleNameMapper(paths.tsConfig),
             },
         },
+        defaultJestConfig,
         appJestConfig,
         pkgJestConfig
     )
