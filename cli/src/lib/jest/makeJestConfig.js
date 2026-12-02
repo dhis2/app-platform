@@ -1,9 +1,16 @@
 const path = require('path')
+const { reporter } = require('@dhis2/cli-helpers-engine')
 const fs = require('fs-extra')
 
 /**
+ * This is a suite of holdovers to support TS while using Jest 27.
+ * Once the testing mechanism in the platform is modernized, this
+ * should be removed
+ */
+
+/**
  * Strips comments and trailing commas so a tsconfig.json (which allows both)
- * can be read with JSON.parse
+ * can be read with JSON.parse. Text inside strings is left untouched.
  */
 const parseJsonc = (text) => {
     let result = ''
@@ -12,11 +19,14 @@ const parseJsonc = (text) => {
         const char = text[i]
         const next = text[i + 1]
         if (inString) {
-            result += char
             if (char === '\\') {
-                result += next
+                // Copy the escaped character too, if there is one
+                result += text.slice(i, i + 2)
                 i++
-            } else if (char === '"') {
+                continue
+            }
+            result += char
+            if (char === '"') {
                 inString = false
             }
         } else if (char === '"') {
@@ -40,43 +50,148 @@ const parseJsonc = (text) => {
             result += char
         }
     }
-    return JSON.parse(result.replace(/,(\s*[}\]])/g, '$1'))
+    return JSON.parse(stripTrailingCommas(result))
+}
+
+/**
+ * Removes commas that are followed only by whitespace and a closing bracket.
+ * Expects comments to be removed already.
+ */
+const stripTrailingCommas = (text) => {
+    let result = ''
+    let inString = false
+    for (let i = 0; i < text.length; i++) {
+        const char = text[i]
+        if (inString) {
+            if (char === '\\') {
+                result += text.slice(i, i + 2)
+                i++
+                continue
+            }
+            if (char === '"') {
+                inString = false
+            }
+        } else if (char === '"') {
+            inString = true
+        } else if (char === ',') {
+            let j = i + 1
+            while (j < text.length && /\s/.test(text[j])) {
+                j++
+            }
+            if (text[j] === '}' || text[j] === ']') {
+                continue
+            }
+        }
+        result += char
+    }
+    return result
 }
 
 const escapeRegex = (string) => string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+const isFile = (filePath) =>
+    fs.existsSync(filePath) && fs.statSync(filePath).isFile()
+
+/**
+ * Finds the file an `extends` entry points to, close to how TypeScript does:
+ * relative and absolute paths are resolved from the extending config (adding
+ * `.json` if needed), and anything else is looked up as a package.
+ */
+const resolveTsconfigExtends = (extendsValue, fromDir) => {
+    if (extendsValue.startsWith('.') || path.isAbsolute(extendsValue)) {
+        const filePath = path.resolve(fromDir, extendsValue)
+        return [filePath, `${filePath}.json`].find(isFile)
+    }
+    const requests = [
+        ...(extendsValue.endsWith('.json') ? [extendsValue] : []),
+        `${extendsValue}.json`,
+        `${extendsValue}/tsconfig.json`,
+    ]
+    for (const request of requests) {
+        try {
+            return require.resolve(request, { paths: [fromDir] })
+        } catch {
+            // try the next candidate
+        }
+    }
+    return undefined
+}
+
+/**
+ * Reads `baseUrl` and `paths` from a tsconfig, following `extends`. As in
+ * TypeScript, the nearest config that sets an option wins, later entries of an
+ * `extends` array override earlier ones, `baseUrl` is relative to the config
+ * that sets it, and without a `baseUrl`, `paths` are relative to the config
+ * that sets them.
+ */
+const readTsconfigPathOptions = (tsConfigPath, ancestors = []) => {
+    if (ancestors.includes(tsConfigPath)) {
+        throw new Error(
+            `circular "extends": ${[...ancestors, tsConfigPath].join(' -> ')}`
+        )
+    }
+    const config = parseJsonc(fs.readFileSync(tsConfigPath, 'utf8'))
+    const dir = path.dirname(tsConfigPath)
+
+    const inherited = []
+        .concat(config.extends || [])
+        .reduce((options, extendsValue) => {
+            const basePath = resolveTsconfigExtends(extendsValue, dir)
+            if (!basePath) {
+                reporter.warn(
+                    `Could not find "${extendsValue}", extended by ${tsConfigPath}. Its path aliases won't be available in tests.`
+                )
+                return options
+            }
+            return {
+                ...options,
+                ...readTsconfigPathOptions(basePath, [
+                    ...ancestors,
+                    tsConfigPath,
+                ]),
+            }
+        }, {})
+
+    const { baseUrl, paths } = config.compilerOptions || {}
+    return {
+        ...inherited,
+        ...(baseUrl !== undefined && { baseUrl: path.resolve(dir, baseUrl) }),
+        ...(paths !== undefined && { paths, pathsDir: dir }),
+    }
+}
+
 /**
  * Turns `compilerOptions.paths` from the app's tsconfig.json (e.g. the
  * `"@/*": ["src/*"]` alias set up by create-app) into Jest moduleNameMapper
- * entries, so imports that work in the build also work in tests.
+ * entries, so imports using those aliases resolve in tests.
  *
  * Unlike TypeScript, Jest throws when a matched mapping doesn't resolve
  * instead of falling back to normal resolution, so some aliases are skipped:
  * - the bare `*` catch-all, which would capture every import
  * - targets ending in `.d.ts`, which only provide types and have no code
  * All remaining targets are kept, and Jest tries them in order.
- * `extends` is not followed.
  */
 const getTsconfigPathsModuleNameMapper = (tsConfigPath) => {
     if (!fs.existsSync(tsConfigPath)) {
         return {}
     }
 
-    let compilerOptions
+    let options
     try {
-        compilerOptions =
-            parseJsonc(fs.readFileSync(tsConfigPath, 'utf8')).compilerOptions ||
-            {}
-    } catch {
+        options = readTsconfigPathOptions(tsConfigPath)
+    } catch (e) {
+        reporter.warn(
+            `Could not read ${tsConfigPath}, so its path aliases won't be available in tests: ${e.message}`
+        )
         return {}
     }
 
-    const { paths: tsPaths, baseUrl = '.' } = compilerOptions
+    const { paths: tsPaths, baseUrl, pathsDir } = options
     if (!tsPaths) {
         return {}
     }
 
-    const baseDir = path.resolve(path.dirname(tsConfigPath), baseUrl)
+    const baseDir = baseUrl ?? pathsDir
 
     return Object.entries(tsPaths).reduce((mapper, [alias, targets]) => {
         if (alias === '*') {
