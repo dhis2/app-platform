@@ -1,3 +1,10 @@
+# [12.12.0](https://github.com/dhis2/app-platform/compare/v12.11.10...v12.12.0) (2026-12-02)
+
+
+### Features
+
+* **cli:** resolve tsconfig path aliases and exports subpaths in tests ([#971](https://github.com/dhis2/app-platform/issues/971)) ([57319db](https://github.com/dhis2/app-platform/commit/57319db4abec01c2991d7751f2a6e01331c0679f))
+
 ## [12.11.10](https://github.com/dhis2/app-platform/compare/v12.11.9...v12.11.10) (2026-11-30)
 
 
