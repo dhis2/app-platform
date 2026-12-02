@@ -42,6 +42,29 @@ describe('getTsconfigPathsModuleNameMapper', () => {
         })
     })
 
+    it('keeps every target, and skips the "*" catch-all and .d.ts targets', () => {
+        const dir = makeTmpDir()
+        const base = dir.split(path.sep).join('/')
+        const tsConfig = path.join(dir, 'tsconfig.json')
+        fs.writeFileSync(
+            tsConfig,
+            JSON.stringify({
+                compilerOptions: {
+                    paths: {
+                        '*': ['types/*', 'node_modules/*'],
+                        '@/*': ['src/*', 'generated/*'],
+                        'some-lib': ['types/some-lib.d.ts'],
+                        'other-lib': ['types/other-lib.d.ts', 'vendor/other'],
+                    },
+                },
+            })
+        )
+        expect(getTsconfigPathsModuleNameMapper(tsConfig)).toEqual({
+            '^@/(.*)$': [`${base}/src/$1`, `${base}/generated/$1`],
+            '^other-lib$': `${base}/vendor/other`,
+        })
+    })
+
     it('returns nothing without a tsconfig or paths', () => {
         const dir = makeTmpDir()
         expect(

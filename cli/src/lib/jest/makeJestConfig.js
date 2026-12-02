@@ -49,7 +49,13 @@ const escapeRegex = (string) => string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
  * Turns `compilerOptions.paths` from the app's tsconfig.json (e.g. the
  * `"@/*": ["src/*"]` alias set up by create-app) into Jest moduleNameMapper
  * entries, so imports that work in the build also work in tests.
- * Only the first target of each alias is used; `extends` is not followed.
+ *
+ * Unlike TypeScript, Jest throws when a matched mapping doesn't resolve
+ * instead of falling back to normal resolution, so some aliases are skipped:
+ * - the bare `*` catch-all, which would capture every import
+ * - targets ending in `.d.ts`, which only provide types and have no code
+ * All remaining targets are kept, and Jest tries them in order.
+ * `extends` is not followed.
  */
 const getTsconfigPathsModuleNameMapper = (tsConfigPath) => {
     if (!fs.existsSync(tsConfigPath)) {
@@ -73,19 +79,34 @@ const getTsconfigPathsModuleNameMapper = (tsConfigPath) => {
     const baseDir = path.resolve(path.dirname(tsConfigPath), baseUrl)
 
     return Object.entries(tsPaths).reduce((mapper, [alias, targets]) => {
-        const [target] = targets || []
-        if (!target) {
+        if (alias === '*') {
             return mapper
         }
         const hasWildcard = alias.includes('*')
+        const resolvedTargets = (targets || [])
+            .filter((target) => target && !target.endsWith('.d.ts'))
+            .map((target) =>
+                path
+                    .join(
+                        baseDir,
+                        hasWildcard ? target.replace('*', '$1') : target
+                    )
+                    .split(path.sep)
+                    .join('/')
+            )
+        if (resolvedTargets.length === 0) {
+            return mapper
+        }
         const pattern = hasWildcard
             ? `^${alias.split('*').map(escapeRegex).join('(.*)')}$`
             : `^${escapeRegex(alias)}$`
-        const resolvedTarget = path
-            .join(baseDir, hasWildcard ? target.replace('*', '$1') : target)
-            .split(path.sep)
-            .join('/')
-        return { ...mapper, [pattern]: resolvedTarget }
+        return {
+            ...mapper,
+            [pattern]:
+                resolvedTargets.length === 1
+                    ? resolvedTargets[0]
+                    : resolvedTargets,
+        }
     }, {})
 }
 
