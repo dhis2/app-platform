@@ -42,6 +42,8 @@ In Capture 107.10.1, dhis2/capture-app#4745 (`fix: [DHIS2-20068] Values missing 
 
 Plugins that read `orgUnitId` silently got `undefined`. For example, the enrollment plugin starter in `@dhis2/create-app` built its working-list link from it. Nothing warned the plugin authors, and we only found out by reading the Capture source.
 
+Two days later, Capture 107.10.2 (dhis2/capture-app#4875) brought `orgUnitId` back as a deprecated prop, to be removed in a future major version. That is the policy this ADR proposes, applied after the fact. Nothing in the process made it happen before the release.
+
 The root causes:
 
 | Cause                                     | Where                                                                                                                                             | Effect                                                                                                                      |
@@ -90,7 +92,7 @@ Create the `dhis2/plugin-types` repo, published as `@dhis2/plugin-types`:
 -   A prop is removed in two steps:
     1. It is marked `@deprecated` in a minor release, and the host **keeps passing it**.
     2. It is removed in the next major release. The host adopts that major in a release whose notes list the change.
--   For `orgUnitId`, this would have meant a minor release that added `ownerOrgUnitId` and deprecated `orgUnitId` but kept passing it. `orgUnitId` would then have been removed in a later major release. The `@dhis2/create-app` templates already handle the transition this way (`ownerOrgUnitId ?? orgUnitId`, dhis2/cli#647).
+-   For `orgUnitId`, this would have meant a minor release that added `ownerOrgUnitId` and deprecated `orgUnitId` but kept passing it. `orgUnitId` would then have been removed in a later major release. Capture 107.10.2 (dhis2/capture-app#4875) now does exactly this. The `@dhis2/create-app` templates already handle the transition this way (`ownerOrgUnitId ?? orgUnitId`, dhis2/cli#647).
 
 ### 5. Runtime compatibility check (proposed)
 
@@ -164,7 +166,7 @@ export const CONTRACT_VERSION = 2
 
 **plugin-types (new repo)**
 
--   [ ] Create `dhis2/plugin-types`, seeded from Capture 107.10.1 (including `ownerOrgUnitId`, with `orgUnitId` deprecated) and from the Dashboard props
+-   [ ] Create `dhis2/plugin-types`, seeded from Capture 107.10.2 (including `ownerOrgUnitId`, with `orgUnitId` deprecated) and from the Dashboard props
 -   [ ] Add the api-extractor reports per subpath, the breaking-change CI check, CODEOWNERS, and the deprecation policy in the README
 -   [ ] If §5 is accepted: add `CONTRACT_VERSION = 1` per subpath and the prop descriptors
 -   [ ] Release 1.0.0
@@ -232,6 +234,7 @@ These are the options we compared for §5. They are not mutually exclusive.
 ## References
 
 -   [dhis2/capture-app#4745](https://github.com/dhis2/capture-app/pull/4745): removed `orgUnitId` (Capture 107.10.1)
+-   [dhis2/capture-app#4875](https://github.com/dhis2/capture-app/pull/4875): reinstated `orgUnitId` as deprecated (Capture 107.10.2)
 -   [dhis2/app-runtime#1448](https://github.com/dhis2/app-runtime/pull/1448): `<Plugin<Props>>` type checks custom props
 -   [dhis2/app-platform#971](https://github.com/dhis2/app-platform/pull/971): Jest support for plugin apps
 -   [dhis2/cli#644](https://github.com/dhis2/cli/pull/644) and [dhis2/cli#647](https://github.com/dhis2/cli/pull/647): the `create-app` plugin template, and its follow-up for Capture 107.10.1
