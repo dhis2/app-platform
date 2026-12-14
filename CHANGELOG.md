@@ -1,3 +1,10 @@
+## [12.12.1](https://github.com/dhis2/app-platform/compare/v12.12.0...v12.12.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **shell:** keep parentAlertsAdd stable in PluginLoader ([#968](https://github.com/dhis2/app-platform/issues/968)) ([74194cc](https://github.com/dhis2/app-platform/commit/74194cc6ed9fcfa606483a78b9c5cd8dda87dc1c))
+
 # [12.12.0](https://github.com/dhis2/app-platform/compare/v12.11.10...v12.12.0) (2026-12-02)
 
 
