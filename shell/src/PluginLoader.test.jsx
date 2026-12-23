@@ -1,5 +1,6 @@
 import { render, act, waitFor } from '@testing-library/react'
 import postRobot from 'post-robot'
+import PropTypes from 'prop-types'
 import React from 'react'
 import { PluginLoader } from './PluginLoader.jsx'
 
@@ -101,5 +102,96 @@ describe('parentAlertsAdd', () => {
         await renderPluginLoader({})
 
         expect(latestParentAlertsAdd()({ message: 'Hello' })).toBeUndefined()
+    })
+})
+
+// PluginLoader throws from an effect when required props are missing; catch
+// that here so a test can assert on it
+class TestErrorBoundary extends React.Component {
+    constructor(props) {
+        super(props)
+        this.state = { error: null }
+    }
+    static getDerivedStateFromError(error) {
+        return { error }
+    }
+    componentDidCatch(error) {
+        this.props.onError(error)
+    }
+    render() {
+        return this.state.error ? null : this.props.children
+    }
+}
+TestErrorBoundary.propTypes = {
+    children: PropTypes.node,
+    onError: PropTypes.func,
+}
+
+describe('requiredProps', () => {
+    let consoleError
+    beforeEach(() => {
+        // PluginLoader and React both log the missing-props error
+        consoleError = jest.spyOn(console, 'error').mockImplementation(() => {})
+    })
+    afterEach(() => {
+        consoleError.mockRestore()
+    })
+
+    const renderWithRequiredProps = async (requiredProps, initialProps) => {
+        const onError = jest.fn()
+        hostListener = postRobot.on('getPropsFromParent', () => initialProps)
+        render(
+            <TestErrorBoundary onError={onError}>
+                <PluginLoader
+                    config={{}}
+                    D2App={MockD2App}
+                    requiredProps={requiredProps}
+                />
+            </TestErrorBoundary>
+        )
+        return onError
+    }
+
+    const missingPropsLogged = () =>
+        consoleError.mock.calls.some(([message]) =>
+            String(message).includes('These props are missing')
+        )
+
+    it('accepts required props that the host passes with falsy values', async () => {
+        const onError = await renderWithRequiredProps(
+            ['formSubmitted', 'viewMode', 'count', 'label'],
+            { formSubmitted: false, viewMode: false, count: 0, label: '' }
+        )
+        // AppAdapter renders once on mount and again once the host's reply arrives
+        await waitFor(() =>
+            expect(mockAppAdapterProps.length).toBeGreaterThan(1)
+        )
+        await act(async () => {})
+
+        expect(onError).not.toHaveBeenCalled()
+        expect(missingPropsLogged()).toBe(false)
+    })
+
+    it('throws when a required prop is not passed by the host', async () => {
+        const onError = await renderWithRequiredProps(
+            ['formSubmitted', 'values'],
+            { values: {} }
+        )
+
+        await waitFor(() => expect(onError).toHaveBeenCalled())
+        expect(onError.mock.calls[0][0].message).toBe(
+            'These props are missing: formSubmitted'
+        )
+    })
+
+    it('treats a required prop that the host passes as undefined as missing', async () => {
+        const onError = await renderWithRequiredProps(['formSubmitted'], {
+            formSubmitted: undefined,
+        })
+
+        await waitFor(() => expect(onError).toHaveBeenCalled())
+        expect(onError.mock.calls[0][0].message).toBe(
+            'These props are missing: formSubmitted'
+        )
     })
 })
