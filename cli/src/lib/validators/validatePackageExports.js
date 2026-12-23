@@ -41,6 +41,11 @@ const checkField = (field, value, expectedValue) => {
     return true
 }
 
+// Paths in package.json always use forward slashes, also on Windows where
+// path.relative and path.join return backslashes
+const toPackageJsonPath = (relativePath) =>
+    './' + relativePath.split(path.sep).join('/')
+
 const getExpectedExports = (entrypoint, paths) => {
     if (typeof entrypoint === 'string') {
         const baseDir = path.dirname(paths.package)
@@ -48,18 +53,18 @@ const getExpectedExports = (entrypoint, paths) => {
             paths.src,
             normalizeExtension(entrypoint)
         )
-        const expectedESMExport =
-            './' +
+        const expectedESMExport = toPackageJsonPath(
             path.relative(
                 baseDir,
                 path.join(paths.buildOutput, 'es', relativeEntrypoint)
             )
-        const expectedCJSExport =
-            './' +
+        )
+        const expectedCJSExport = toPackageJsonPath(
             path.relative(
                 baseDir,
                 path.join(paths.buildOutput, 'cjs', relativeEntrypoint)
             )
+        )
         return {
             import: expectedESMExport,
             require: expectedCJSExport,

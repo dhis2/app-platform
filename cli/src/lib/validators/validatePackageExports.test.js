@@ -306,3 +306,52 @@ describe('validatePackageExports', () => {
         pathRelativeSpy.mockRestore()
     })
 })
+
+describe('validatePackageExports on Windows', () => {
+    afterEach(() => {
+        jest.clearAllMocks()
+    })
+
+    it('expects forward slashes in package.json paths', async () => {
+        // Load the validator with Node's Windows path implementation, so this
+        // runs the Windows code path on any OS
+        let validateOnWindows
+        jest.isolateModules(() => {
+            jest.doMock('path', () => {
+                const win32 = jest.requireActual('path').win32
+                return {
+                    ...win32,
+                    // the entrypoint is resolved against the working directory,
+                    // which is not a Windows path on other OSes
+                    relative: (from, to) =>
+                        to === './src/index.js'
+                            ? 'index.js'
+                            : win32.relative(from, to),
+                }
+            })
+            validateOnWindows =
+                require('./validatePackageExports').validatePackageExports
+        })
+
+        const pkg = {
+            main: './build/cjs/index.js',
+            module: './build/es/index.js',
+            exports: {
+                require: './build/cjs/index.js',
+                import: './build/es/index.js',
+            },
+        }
+        expect(
+            await validateOnWindows(pkg, {
+                config: { type: 'lib', entryPoints: { lib: './src/index.js' } },
+                paths: {
+                    src: 'C:\\foo\\bar\\src',
+                    package: 'C:\\foo\\bar\\package.json',
+                    buildOutput: 'C:\\foo\\bar\\build',
+                },
+                offerFix: false,
+            })
+        ).toBe(true)
+        expect(reporter.warn).not.toHaveBeenCalled()
+    })
+})
