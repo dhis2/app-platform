@@ -136,9 +136,12 @@ export const PluginLoader = ({ config, requiredProps, D2App }) => {
 
             setPropsFromParent(explicitlyPassedProps)
 
-            // check for required props
+            // check for required props. A prop counts as missing only when the
+            // host did not pass it: falsy values such as `false`, `0` and ''
+            // are valid values for a required prop (for example a boolean
+            // `formSubmitted: false`)
             const missingProps = requiredProps?.filter(
-                (prop) => !explicitlyPassedProps[prop]
+                (prop) => explicitlyPassedProps[prop] === undefined
             )
 
             // if there are missing props, set to state to throw error
