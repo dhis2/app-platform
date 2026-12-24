@@ -1,6 +1,7 @@
 import { useConfig } from '@dhis2/app-runtime'
 import PropTypes from 'prop-types'
 import React from 'react'
+import { useCspViolationAlerts } from '../utils/useCspViolationAlerts.js'
 import { useCurrentUserLocale } from '../utils/useLocale.js'
 import { useVerifyLatestUser } from '../utils/useVerifyLatestUser.js'
 import { Alerts } from './Alerts.js'
@@ -20,6 +21,8 @@ const AppWrapper = ({
         useCurrentUserLocale(configDirection)
     const { loading: latestUserLoading } = useVerifyLatestUser()
     const { appName, appVersion, serverVersion } = useConfig()
+    // Inside the global shell, the shell shows these alerts
+    useCspViolationAlerts({ enabled: !plugin && window.top === window })
 
     if (localeLoading || latestUserLoading) {
         return <LoadingMask />
