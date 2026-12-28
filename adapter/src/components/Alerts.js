@@ -2,9 +2,15 @@ import { useAlerts } from '@dhis2/app-runtime'
 import { AlertStack, AlertBar } from '@dhis2/ui'
 import React, { useCallback, useState } from 'react'
 
+const hasChanged = (cachedAlert, nextAlert) =>
+    cachedAlert.message !== nextAlert.message ||
+    Object.keys({ ...cachedAlert.options, ...nextAlert.options }).some(
+        (key) => cachedAlert.options[key] !== nextAlert.options[key]
+    )
+
 /* The alerts-manager which populates the `useAlerts` hook from
  * `@dhis2/app-service-alerts` hook with alerts only supports
- * simply adding and removing alerts. However, the `AlertBar`
+ * adding, updating and removing alerts. However, the `AlertBar`
  * from `@dhis2/ui` should leave the screen with a hide-animation.
  * This works well, for alerts that hide "naturally" (after the
  * timeout expires or when the close icon is clicked). In these
@@ -34,15 +40,20 @@ const useAlertsWithHideCache = () => {
             const newAlertsIdLookup = new Set()
             newAlerts.forEach((alert) => {
                 newAlertsIdLookup.add(alert.id)
-                if (!alertsMap.has(alert.id)) {
-                    // new alerts, these are not hiding
-                    alertsMap.set(alert.id, {
-                        ...alert,
-                        options: {
-                            ...alert.options,
-                            hidden: alert.options.hidden || false,
-                        },
-                    })
+                const cachedAlert = alertsMap.get(alert.id)
+                const nextAlert = {
+                    ...alert,
+                    options: {
+                        ...alert.options,
+                        hidden: alert.options.hidden || false,
+                    },
+                    // an `AlertBar` does not restart its timer on updates, so an
+                    // updated alert gets a new key to mount a new `AlertBar`
+                    revision: (cachedAlert?.revision ?? 0) + 1,
+                }
+                if (!cachedAlert || hasChanged(cachedAlert, nextAlert)) {
+                    // new or updated alerts, these are not hiding
+                    alertsMap.set(alert.id, nextAlert)
                 }
             })
             // alerts in alertsMap but not in newAlerts are hiding
@@ -76,10 +87,16 @@ const Alerts = () => {
     return (
         <AlertStack>
             {alerts.map(
-                ({ message, remove, id, options: { onHidden, ...props } }) => (
+                ({
+                    message,
+                    remove,
+                    id,
+                    revision,
+                    options: { onHidden, ...props },
+                }) => (
                     <AlertBar
                         {...props}
-                        key={id}
+                        key={`${id}-${revision}`}
                         onHidden={() => {
                             onHidden && onHidden()
                             removeAlert(id)
