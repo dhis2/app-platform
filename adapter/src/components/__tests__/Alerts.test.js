@@ -1,6 +1,13 @@
 import { useAlert } from '@dhis2/app-runtime'
 import { AlertsProvider } from '@dhis2/app-service-alerts'
-import { act, render, fireEvent, waitFor, screen } from '@testing-library/react'
+import {
+    act,
+    render,
+    renderHook,
+    fireEvent,
+    waitFor,
+    screen,
+} from '@testing-library/react'
 import React from 'react'
 import { Alerts } from '../Alerts.js'
 
@@ -30,6 +37,22 @@ describe('Alerts', () => {
             </>
         )
     }
+
+    const getMessage = ({ message }) => message
+    const getOptions = ({ options = {} }) => options
+
+    const renderUseAlert = () => {
+        const { result } = renderHook(() => useAlert(getMessage, getOptions), {
+            wrapper: Wrapper,
+        })
+
+        return result.current
+    }
+
+    const advanceTime = (ms) =>
+        act(() => {
+            jest.advanceTimersByTime(ms)
+        })
 
     it('can show an alert', async () => {
         const msg = 'TEST ALERT'
@@ -225,5 +248,84 @@ describe('Alerts', () => {
         // Now both should be gone
         expect(screen.queryByText(message1)).toBeNull()
         expect(screen.queryByText(message2)).toBeNull()
+    })
+
+    it('shows the latest message and restarts the timer', () => {
+        const { show } = renderUseAlert()
+        const options = { duration: 1000 }
+
+        act(() => show({ message: 'Generating...', options }))
+        advanceTime(1000)
+        act(() => show({ message: 'Generated', options }))
+        advanceTime(1000)
+
+        // By now, the timer of the first message would have finished
+        expect(screen.queryByText('Generating...')).toBeNull()
+        expect(screen.getAllByText('Generated')).toHaveLength(1)
+
+        advanceTime(1000)
+
+        expect(screen.queryByText('Generated')).toBeNull()
+    })
+
+    it('uses the latest action and restarts the timer', () => {
+        const { show } = renderUseAlert()
+        const firstUndo = jest.fn()
+        const secondUndo = jest.fn()
+        const getProps = (onClick) => ({
+            message: 'Deleted',
+            options: { duration: 1000, actions: [{ label: 'Undo', onClick }] },
+        })
+
+        act(() => show(getProps(firstUndo)))
+        advanceTime(1000)
+        act(() => show(getProps(secondUndo)))
+        advanceTime(1000)
+        fireEvent.click(screen.getByText('Undo'))
+
+        expect(firstUndo).not.toHaveBeenCalled()
+        expect(secondUndo).toHaveBeenCalledTimes(1)
+    })
+
+    it('applies the latest options to a visible alert', () => {
+        const { show } = renderUseAlert()
+        const message = 'Offline'
+
+        act(() => show({ message }))
+        act(() => show({ message, options: { critical: true } }))
+        advanceTime(20000)
+
+        // Critical alerts do not hide automatically
+        expect(screen.getAllByText(message)).toHaveLength(1)
+
+        act(() => show({ message }))
+        advanceTime(20000)
+
+        expect(screen.queryByText(message)).toBeNull()
+    })
+
+    it('keeps the position of updated alerts and the bars of unchanged alerts', () => {
+        const { result } = renderHook(
+            () => ({
+                alert: useAlert(getMessage, getOptions),
+                otherAlert: useAlert(getMessage, getOptions),
+            }),
+            { wrapper: Wrapper }
+        )
+        const { alert, otherAlert } = result.current
+
+        act(() => alert.show({ message: 'Saving' }))
+        act(() => otherAlert.show({ message: 'Other' }))
+        const otherAlertBar = screen.getByText('Other')
+
+        act(() => alert.show({ message: 'Saved' }))
+        act(() => otherAlert.show({ message: 'Other' }))
+
+        expect(screen.getByText('Other')).toBe(otherAlertBar)
+        expect(
+            screen
+                .getAllByText(/Saving|Saved|Other/)
+                .map((el) => el.textContent)
+        ).toEqual(['Saved', 'Other'])
     })
 })
