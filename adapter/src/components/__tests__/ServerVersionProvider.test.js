@@ -88,6 +88,21 @@ describe('ServerVersionProvider', () => {
         })
     })
 
+    it('renders the login app without waiting for a user', async () => {
+        get.mockImplementation(() => abortableResolve({ apiVersion: '2.42' }))
+
+        const { findByText } = render(
+            <ServerVersionProvider {...props} loginApp>
+                <div>Log in</div>
+            </ServerVersionProvider>
+        )
+
+        await findByText('Log in')
+        expect(get.mock.calls).toEqual([
+            ['http://localhost:8080/api/loginConfig'],
+        ])
+    })
+
     it('does not warn about the server version while system info loads', async () => {
         const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
 

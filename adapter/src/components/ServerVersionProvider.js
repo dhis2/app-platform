@@ -33,7 +33,8 @@ export const ServerVersionProvider = ({
         baseUrl: url,
     })
     const [userInfoState, setUserInfoState] = useState({
-        loading: true,
+        // The login app has no user to load
+        loading: !loginApp,
         error: undefined,
         userInfo: undefined,
     })
